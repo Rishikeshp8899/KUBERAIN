@@ -354,3 +354,31 @@ type QualityInspectionsDetails struct {
 	ReportFilePath   string `json:"report_file_path"`
 	InspectedAt      string `json:"inspected_at"`
 }
+
+type WorkPackageItem struct {
+	ID          int    `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Status      string `json:"status"`
+}
+
+type WorkPackagesResponse struct {
+	WorkPackages []WorkPackageItem `json:"work_packages"`
+	CurrentPage  int               `json:"current_page"`
+	TotalPages   int               `json:"total_pages"`
+	TotalCount   int               `json:"total_count"`
+}
+
+type MatchingSupplier struct {
+	ID          int     `json:"id"`
+	CompanyName string  `json:"company_name"`
+	City        string  `json:"city"`
+	State       string  `json:"state"`
+	Rating      float64 `json:"rating"`
+}
+
+type AssignSupplierPayload struct {
+	WorkPackageID   int    `json:"work_package_id"`
+	SupplierID      int    `json:"supplier_id"`
+	AllocationNotes string `json:"allocation_notes"`
+}

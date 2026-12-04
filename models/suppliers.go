@@ -16,9 +16,11 @@ import (
 	"database/sql"
 	"fmt"
 	"go-mvc-app/database"
+	"go-mvc-app/utility"
 	"log"
 	"strconv"
 	"strings"
+	"time"
 )
 
 /*
@@ -835,4 +837,140 @@ func GetAllVerifiedSuppliers() ([]Supplier, error) {
 		suppliers = append(suppliers, sup)
 	}
 	return suppliers, nil
+}
+
+// GetMatchingSuppliers returns verified suppliers matching an optional category/keyword filter.
+func GetMatchingSuppliers(category string) ([]MatchingSupplier, error) {
+	category = strings.TrimSpace(category)
+
+	var (
+		rows *sql.Rows
+		err  error
+	)
+
+	if category != "" {
+		like := "%" + category + "%"
+		rows, err = database.DB.Query(`
+			SELECT id, company_name, COALESCE(city, ''), COALESCE(state, ''), COALESCE(rating, 0)
+			FROM suppliers
+			WHERE LOWER(COALESCE(is_verified, '')) IN ('true', '1', 'approved', 'verified')
+			  AND (
+				LOWER(COALESCE(capabilities_summary, '')) LIKE LOWER(?)
+				OR LOWER(COALESCE(company_name, '')) LIKE LOWER(?)
+			  )
+			ORDER BY rating DESC, company_name ASC
+		`, like, like)
+	} else {
+		rows, err = database.DB.Query(`
+			SELECT id, company_name, COALESCE(city, ''), COALESCE(state, ''), COALESCE(rating, 0)
+			FROM suppliers
+			WHERE LOWER(COALESCE(is_verified, '')) IN ('true', '1', 'approved', 'verified')
+			ORDER BY rating DESC, company_name ASC
+		`)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	suppliers := make([]MatchingSupplier, 0)
+	for rows.Next() {
+		var s MatchingSupplier
+		if err := rows.Scan(&s.ID, &s.CompanyName, &s.City, &s.State, &s.Rating); err != nil {
+			log.Printf("[WARN] [models.GetMatchingSuppliers] Scan error: %v", err)
+			continue
+		}
+		suppliers = append(suppliers, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return suppliers, nil
+}
+
+/*
+╔══════════════════════════════════════════════════════════════════════════════════════════════════╗
+║ 🛠️ FUNCTION       : AssignSupplierToWorkPackage                                                  ║
+║ 👨‍💻 DEVELOPER      : Rishikesh Manohar Patil (KUBERAIN INDUSTRY)                                  ║
+║ 🎯 WHAT IT DOES   : Checks for duplicate supplier assignment on a work package with debug logs,   ║
+║                     inserts into work_package_suppliers, and records an audit history entry.     ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+*/
+func AssignSupplierToWorkPackage(payload AssignSupplierPayload) (int64, error) {
+	start := time.Now()
+	log.Printf("[DEBUG] [AssignSupplierToWorkPackage] Starting assignment: wp_id=%d supplier_id=%d boq=%q notes=%q",
+		payload.WorkPackageID, payload.SupplierID, payload.AllocationNotes)
+
+	var exists int
+	err := database.DB.QueryRow(
+		`SELECT COUNT(1) FROM work_package_suppliers WHERE work_package_id = ? AND supplier_id = ?`,
+		payload.WorkPackageID, payload.SupplierID,
+	).Scan(&exists)
+	if err != nil {
+		log.Printf("[ERROR] [AssignSupplierToWorkPackage] Duplicate check failed for wp_id=%d supplier_id=%d: %v (elapsed=%v)",
+			payload.WorkPackageID, payload.SupplierID, err, time.Since(start))
+		return 0, err
+	}
+
+	log.Printf("[DEBUG] [AssignSupplierToWorkPackage] Duplicate check result for wp_id=%d su pplier_id=%d: exists=%d",
+		payload.WorkPackageID, payload.SupplierID, exists)
+
+	if exists > 0 {
+		log.Printf("[WARN] [AssignSupplierToWorkPackage] Supplier already assigned: wp_id=%d supplier_id=%d (elapsed=%v)",
+			payload.WorkPackageID, payload.SupplierID, time.Since(start))
+		return 0, utility.ErrSupplierAlreadyAssigned
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	status := "Assigned"
+
+	log.Printf("[DEBUG] [AssignSupplierToWorkPackage] Inserting into work_package_suppliers: wp_id=%d supplier_id=%d status=%q assigned_at=%s",
+		payload.WorkPackageID, payload.SupplierID, status, now)
+
+	res, err := database.DB.Exec(`
+		INSERT INTO work_package_suppliers
+			(work_package_id, supplier_id, assignment_status, allocation_notes, assigned_at)
+		VALUES (?, ?, ?, ?, ?)
+	`, payload.WorkPackageID, payload.SupplierID, status, payload.AllocationNotes, now)
+	if err != nil {
+		log.Printf("[ERROR] [AssignSupplierToWorkPackage] Insert failed into work_package_suppliers for wp_id=%d supplier_id=%d: %v (elapsed=%v)",
+			payload.WorkPackageID, payload.SupplierID, err, time.Since(start))
+		return 0, err
+	}
+
+	assignmentID, err := res.LastInsertId()
+	if err != nil {
+		log.Printf("[WARN] [AssignSupplierToWorkPackage] Failed to retrieve LastInsertId for wp_id=%d supplier_id=%d: %v",
+			payload.WorkPackageID, payload.SupplierID, err)
+	}
+
+	// Build history description including BOQ & allocation notes when present
+	historyDesc := fmt.Sprintf("Assigned SME supplier #%d to work package #%d (status: %s, date: %s)",
+		payload.SupplierID, payload.WorkPackageID, status, now)
+	// if strings.TrimSpace(payload.TechnicalBOQDetails) != "" {
+	// 	historyDesc += fmt.Sprintf(" | BOQ: %s", strings.TrimSpace(payload.TechnicalBOQDetails))
+	// }
+	if strings.TrimSpace(payload.AllocationNotes) != "" {
+		historyDesc += fmt.Sprintf(" | Notes: %s", strings.TrimSpace(payload.AllocationNotes))
+	}
+
+	log.Printf("[DEBUG] [AssignSupplierToWorkPackage] Recording history entry: wp_id=%d supplier_id=%d date=%s desc=%q",
+		payload.WorkPackageID, payload.SupplierID, now, historyDesc)
+
+	_, histErr := database.DB.Exec(`
+		INSERT INTO work_package_supplier_history
+			(work_package_id, supplier_id, action_status, description, created_at)
+		VALUES (?, ?, ?, ?, ?)
+	`, payload.WorkPackageID, payload.SupplierID, status, historyDesc, now)
+	if histErr != nil {
+		log.Printf("[ERROR] [AssignSupplierToWorkPackage] Failed to insert history record for wp_id=%d supplier_id=%d: %v",
+			payload.WorkPackageID, payload.SupplierID, histErr)
+		return assignmentID, histErr
+	}
+
+	log.Printf("[SUCCESS] [AssignSupplierToWorkPackage] Completed assignment: assignment_id=%d wp_id=%d supplier_id=%d date=%s (elapsed=%v)",
+		assignmentID, payload.WorkPackageID, payload.SupplierID, now, time.Since(start))
+
+	return assignmentID, nil
 }

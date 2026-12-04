@@ -56,9 +56,9 @@
     </main>
 </div>
 
-<!-- ADD SUPPLIERS MODAL FORM WITH CAPABILITY MATCHING -->
+<!-- ADD SUPPLIERS MODAL FORM WITH WORK PACKAGE DETAILS & CAPABILITY MATCHING -->
 <div id="modal-add-suppliers" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md hidden items-center justify-center z-50 p-4">
-    <div class="bg-industrial-900 border border-slate-800 w-full max-w-lg rounded-2xl p-6 space-y-5 shadow-2xl relative">
+    <div class="bg-industrial-900 border border-slate-800 w-full max-w-xl rounded-2xl p-6 space-y-5 shadow-2xl relative max-h-[90vh] overflow-y-auto">
         <button onclick="closeModal('modal-add-suppliers')" class="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors text-lg font-bold">
             <i class="fa-solid fa-xmark"></i>
         </button>
@@ -68,52 +68,134 @@
             </div>
             <div>
                 <h3 class="text-base font-black text-white tracking-tight">Assign Qualified SME Suppliers</h3>
-                <p class="text-xs text-slate-400">Filter and assign operational suppliers matching specs for Work Package <span id="modal-wp-id-label" class="font-mono text-emerald-400 font-bold"></span>.</p>
+                <p class="text-xs text-slate-400">Review package specs and assign operational suppliers for Work Package <span id="modal-wp-id-label" class="font-mono text-emerald-400 font-bold"></span>.</p>
             </div>
         </div>
 
-        <form id="addSuppliersForm" action="" method="POST" class="space-y-4 text-xs">
+        <!-- WORK PACKAGE DETAILS SUMMARY INSIDE ADD SUPPLIERS MODAL -->
+        <div id="modal-wp-details-card" class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-blue-400 font-mono">Work Package Details</span>
+                <span id="modal-wp-status" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/10 text-amber-400 border border-amber-500/20">current</span>
+            </div>
+            <div>
+                <h4 id="modal-wp-title" class="text-sm font-extrabold text-white">Loading package title...</h4>
+                <p id="modal-wp-spec" class="text-xs text-slate-400 mt-1 leading-relaxed">Loading specification details...</p>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80 text-[11px]">
+                <div>
+                    <span class="text-slate-500">Budget:</span>
+                    <span id="modal-wp-budget" class="font-mono font-bold text-emerald-400 ml-1">—</span>
+                </div>
+                <div>
+                    <span class="text-slate-500">Escrow:</span>
+                    <span id="modal-wp-escrow" class="font-bold text-blue-400 ml-1">—</span>
+                </div>
+            </div>
+        </div>
+
+        <form id="addSuppliersForm" class="space-y-4 text-xs">
             <input type="hidden" id="modal_work_package_id" name="work_package_id">
 
             <div>
                 <label class="block text-slate-400 font-bold mb-1">Filter by Capability Category / Machining Type</label>
                 <div class="flex gap-2">
-                    <input type="text" id="filter-category" placeholder="e.g., CNC Milling" class="w-full bg-industrial-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
-                    <button type="button" onclick="loadSuppliersForModal()" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl font-bold transition">Filter</button>
+                    <input type="text" id="filter-category" placeholder="e.g., CNC Milling, Valves, Pipes" class="w-full bg-industrial-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                    <button type="button" onclick="loadSuppliersForModal()" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl font-bold transition shrink-0">Filter</button>
                 </div>
             </div>
 
             <div>
-                <label class="block text-slate-400 font-bold mb-1">Select Qualified SME Supplier (Operational Machines Verified)</label>
-                <select name="supplier_id" id="modal-supplier-select" required class="w-full bg-industrial-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-medium focus:outline-none focus:border-emerald-500">
-                    <option value="">-- Loading Qualified Suppliers --</option>
-                </select>
+                <div class="flex items-center justify-between mb-1.5">
+                    <label class="block text-slate-400 font-bold">Select Qualified SME Suppliers (Multiple Allowed)</label>
+                    <span id="selected-suppliers-count" class="font-mono text-[11px] text-emerald-400 font-bold">0 selected</span>
+                </div>
+                <div id="modal-suppliers-checklist" class="max-h-52 overflow-y-auto space-y-2 bg-industrial-800/70 border border-slate-700 rounded-xl p-3">
+                    <p class="text-slate-400 text-center py-4">Loading qualified suppliers...</p>
+                </div>
             </div>
 
             <div>
-                <label class="block text-slate-400 font-bold mb-1">Allocation Notes / Requirements</label>
-                <textarea name="allocation_notes" rows="3" class="w-full bg-industrial-800 border border-slate-700 rounded-xl px-3.5 py-2 text-white" placeholder="Specify batch tolerances, delivery timelines, escrow notes..."></textarea>
+                <label for="technical_boq_details" class="block text-slate-400 font-bold mb-1">Technical Requirements / BOQ Details</label>
+                <textarea name="technical_boq_details" id="technical_boq_details" rows="3" class="w-full bg-industrial-800 border border-slate-700 rounded-xl px-3.5 py-2 text-white font-mono text-[11px]" placeholder="List BOQ line items, quantities, material grades (e.g., SS316 / ASTM A105), pressure ratings, ASME/API standards, MTC requirements..."></textarea>
             </div>
+
+            <div>
+                <label for="allocation_notes" class="block text-slate-400 font-bold mb-1">Allocation Notes / Requirements</label>
+                <textarea name="allocation_notes" id="allocation_notes" rows="3" class="w-full bg-industrial-800 border border-slate-700 rounded-xl px-3.5 py-2 text-white" placeholder="Specify batch tolerances, delivery timelines, escrow notes..."></textarea>
+            </div>
+
+            <div id="assign-suppliers-feedback" class="hidden text-xs rounded-xl px-3 py-2"></div>
 
             <div class="pt-2 flex gap-3">
                 <button type="button" onclick="closeModal('modal-add-suppliers')" class="w-1/2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 rounded-xl uppercase tracking-wider transition-all">
                     Cancel
                 </button>
-                <button type="submit" class="w-1/2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl uppercase tracking-wider transition-all shadow-lg shadow-emerald-600/30">
-                    Assign Supplier
+                <button type="submit" id="assignSuppliersSubmitBtn" class="w-1/2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl uppercase tracking-wider transition-all shadow-lg shadow-emerald-600/30">
+                    Assign Selected
                 </button>
             </div>
         </form>
     </div>
 </div>
 
+<!-- WORK PACKAGE DETAILS MODAL -->
+<div id="modal-wp-details" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md hidden items-center justify-center z-50 p-4">
+    <div class="bg-industrial-900 border border-slate-800 w-full max-w-2xl rounded-2xl p-6 space-y-5 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+        <button onclick="closeModal('modal-wp-details')" class="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors text-lg font-bold">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+
+        <div class="flex items-center gap-3 border-b border-slate-800 pb-4">
+            <div class="w-10 h-10 bg-blue-600/10 border border-blue-500/20 rounded-xl flex items-center justify-center text-blue-400 text-base">
+                <i class="fa-solid fa-box-open"></i>
+            </div>
+            <div>
+                <h3 class="text-base font-black text-white tracking-tight">Work Package Details <span id="detail-wp-badge" class="font-mono text-blue-400"></span></h3>
+                <p class="text-xs text-slate-400">Full specifications, escrow status, and assigned SME suppliers.</p>
+            </div>
+        </div>
+
+        <div id="wpDetailsBody" class="space-y-4 text-xs text-slate-300">
+            <div class="py-10 text-center text-slate-400">
+                <i class="fa-solid fa-spinner fa-spin text-2xl text-blue-500 mb-2"></i>
+                <p>Loading work package details...</p>
+            </div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-800 flex justify-end gap-3">
+            <button type="button" onclick="closeModal('modal-wp-details')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs px-4 py-2.5 rounded-xl transition">
+                Close
+            </button>
+        </div>
+    </div>
+</div>
+
 <script>
+const DEBUG = true;
+function dlog(level, msg, data = null) {
+    if (!DEBUG && level === 'DEBUG') return;
+    const prefix = `[${level}] [AdminWP] ${msg}`;
+    if (data !== null) {
+        if (level === 'ERROR') console.error(prefix, data);
+        else if (level === 'WARN') console.warn(prefix, data);
+        else console.log(prefix, data);
+    } else {
+        if (level === 'ERROR') console.error(prefix);
+        else if (level === 'WARN') console.warn(prefix);
+        else console.log(prefix);
+    }
+}
+
 let currentStatus = 'current';
 let currentSearch = '';
+let cachedPackagesById = {};
 
 // Fetch work packages dynamically from backend REST API
 async function fetchWorkPackages(page = 1) {
     const container = document.getElementById('workPackagesContainer');
+    const url = `/admin/work-packages?status=${encodeURIComponent(currentStatus)}&search=${encodeURIComponent(currentSearch)}&page=${page}&limit=10`;
+    dlog('DEBUG', `fetchWorkPackages -> GET ${url}`);
 
     container.innerHTML = `
         <div class="bg-industrial-900 p-12 rounded-2xl border border-slate-800 text-center text-slate-500 space-y-2">
@@ -123,12 +205,21 @@ async function fetchWorkPackages(page = 1) {
     `;
 
     try {
-        const response = await fetch(`/admin/work-packages?status=${encodeURIComponent(currentStatus)}&search=${encodeURIComponent(currentSearch)}&page=${page}&limit=10`);
+        const response = await fetch(url);
+        dlog('DEBUG', `fetchWorkPackages response status=${response.status}`);
         const data = await response.json();
-        renderWorkPackages(data.work_packages || data || []);
+        const pkgs = data.work_packages || data || [];
+        dlog('DEBUG', `Loaded ${pkgs.length} work package(s) on page ${page}`);
+
+        cachedPackagesById = {};
+        pkgs.forEach(p => {
+            const id = p.id || p.ID;
+            if (id) cachedPackagesById[id] = p;
+        });
+        renderWorkPackages(pkgs);
         renderPagination(data);
     } catch (error) {
-        console.error("API Error:", error);
+        dlog('ERROR', 'Failed to load work packages from API', error);
         container.innerHTML = `
             <div class="bg-industrial-900 p-12 rounded-2xl border border-slate-800 text-center text-rose-500 space-y-2">
                 <i class="fa-solid fa-triangle-exclamation text-3xl"></i>
@@ -162,7 +253,7 @@ function renderWorkPackages(packages) {
     container.innerHTML = packages.map(pkg => {
         const id = pkg.id || pkg.ID;
         const title = pkg.title || pkg.Title || 'Work Package Title';
-        const description = pkg.description || pkg.Description || 'No description provided.';
+        const description = pkg.description || pkg.redacted_spec || pkg.Description || 'No description provided.';
         const status = pkg.status || currentStatus;
         const badgeClass = getStatusBadgeClass(status);
 
@@ -176,8 +267,8 @@ function renderWorkPackages(packages) {
             </div>
             
             <div>
-                <h4 class="text-sm font-bold text-white">${title}</h4>
-                <p class="text-xs text-slate-400 mt-1">${description}</p>
+                <h4 class="text-sm font-bold text-white">${escapeHtml(title)}</h4>
+                <p class="text-xs text-slate-400 mt-1">${escapeHtml(description)}</p>
             </div>
 
             <!-- ACTION BUTTONS: Add Suppliers (triggers modal), Dispatch, View -->
@@ -216,75 +307,335 @@ function renderPagination(data) {
     pagination.innerHTML = buttons;
 }
 
-// Dropdown change handler for statuses
 function handleStatusChange(status) {
+    dlog('DEBUG', `handleStatusChange -> ${status}`);
     currentStatus = status;
     fetchWorkPackages(1);
 }
 
-// Search input handler
 function handleSearchInput(event) {
     currentSearch = event.target.value;
     if (event.key === 'Enter') {
+        dlog('DEBUG', `handleSearchInput Enter -> query="${currentSearch}"`);
         fetchWorkPackages(1);
     }
 }
 
-// Modal control functions
+function populateAddModalWorkPackageDetails(wp) {
+    const status = wp.status || currentStatus || 'current';
+    const title = wp.title || wp.Title || 'Work Package Title';
+    const spec = wp.description || wp.redacted_spec || wp.Description || 'No specification notes provided.';
+    const budget = wp.budget_usd !== undefined && wp.budget_usd !== null
+        ? `$${Number(wp.budget_usd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        : '—';
+    const escrow = wp.escrow_status || '—';
+
+    dlog('DEBUG', 'populateAddModalWorkPackageDetails', { id: wp.id || wp.ID, title, status, budget, escrow });
+
+    const statusEl = document.getElementById('modal-wp-status');
+    statusEl.innerText = status;
+    statusEl.className = `px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${getStatusBadgeClass(status)}`;
+
+    document.getElementById('modal-wp-title').innerText = title;
+    document.getElementById('modal-wp-spec').innerText = spec;
+    document.getElementById('modal-wp-budget').innerText = budget;
+    document.getElementById('modal-wp-escrow').innerText = escrow;
+}
+
+// Open Add Multiple Suppliers Modal + Load Work Package Details
 async function openAddSuppliersModal(wpId) {
+    dlog('DEBUG', `openAddSuppliersModal -> wpId=${wpId}`);
     document.getElementById('modal_work_package_id').value = wpId;
     document.getElementById('modal-wp-id-label').innerText = `#${wpId}`;
-    document.getElementById('addSuppliersForm').action = `/admin/work-packages/${wpId}/add-suppliers`;
-    
+    document.getElementById('technical_boq_details').value = '';
+    document.getElementById('allocation_notes').value = '';
+    hideFeedback();
+    updateSelectedSupplierCount();
+
+    const cached = cachedPackagesById[wpId] || { id: wpId };
+    populateAddModalWorkPackageDetails(cached);
+
     openModal('modal-add-suppliers');
+
+    // Hydrate full details (budget, escrow, latest spec) if available
+    fetch(`/admin/work-packages/${wpId}/details`)
+        .then(r => {
+            dlog('DEBUG', `Modal details fetch status=${r.status} for wpId=${wpId}`);
+            return r.ok ? r.json() : null;
+        })
+        .then(data => {
+            if (!data) return;
+            const wp = data.work_package || data;
+            if (wp && (wp.id || wp.title || wp.budget_usd !== undefined)) {
+                populateAddModalWorkPackageDetails(wp);
+            }
+        })
+        .catch(err => dlog('WARN', `Could not hydrate details for modal wpId=${wpId}`, err));
+
     await loadSuppliersForModal();
 }
 
 async function loadSuppliersForModal() {
-    const selectEl = document.getElementById('modal-supplier-select');
+    const listEl = document.getElementById('modal-suppliers-checklist');
     const categoryQuery = document.getElementById('filter-category').value;
-    
-    selectEl.innerHTML = '<option value="">-- Filtering Qualified Suppliers --</option>';
+    const url = `/admin/suppliers/matching?category=${encodeURIComponent(categoryQuery)}`;
+    dlog('DEBUG', `loadSuppliersForModal -> GET ${url}`);
+
+    listEl.innerHTML = '<p class="text-slate-400 text-center py-4">Filtering qualified suppliers...</p>';
+    updateSelectedSupplierCount();
+
     try {
-        const res = await fetch(`/admin/suppliers/matching?category=${encodeURIComponent(categoryQuery)}`);
+        const res = await fetch(url);
+        dlog('DEBUG', `loadSuppliersForModal response status=${res.status}`);
         const data = await res.json();
         const suppliers = data.suppliers || data || [];
-        
-        selectEl.innerHTML = '<option value="">-- Select Qualified SME Supplier --</option>';
-        if (suppliers.length > 0) {
-            suppliers.forEach(s => {
-                selectEl.innerHTML += `<option value="${s.id}">${s.company_name} (${s.city}, ${s.state}) - Rating: ${s.rating}★</option>`;
-            });
+        dlog('DEBUG', `Found ${suppliers.length} matching supplier(s) for category="${categoryQuery}"`);
+
+        if (!suppliers.length) {
+            listEl.innerHTML = '<p class="text-slate-400 text-center py-4">No qualified suppliers found meeting criteria.</p>';
+            return;
+        }
+
+        listEl.innerHTML = suppliers.map(s => `
+            <label class="flex items-start gap-3 p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-emerald-500/40 cursor-pointer transition">
+                <input type="checkbox" name="supplier_ids" value="${s.id}" onchange="updateSelectedSupplierCount()" class="mt-0.5 rounded border-slate-600 text-emerald-500 focus:ring-emerald-500 bg-slate-800">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-white truncate">${escapeHtml(s.company_name)}</span>
+                        <span class="text-amber-400 font-mono text-[11px] shrink-0">${s.rating ?? 0}★</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400">${escapeHtml(s.city || '')}${s.state ? ', ' + escapeHtml(s.state) : ''}</p>
+                </div>
+            </label>
+        `).join('');
+    } catch (err) {
+        dlog('ERROR', 'Failed to load matching suppliers', err);
+        listEl.innerHTML = '<p class="text-rose-400 text-center py-4">Error loading suppliers.</p>';
+    }
+}
+
+function updateSelectedSupplierCount() {
+    const checked = document.querySelectorAll('#modal-suppliers-checklist input[name="supplier_ids"]:checked');
+    const ids = Array.from(checked).map(cb => Number(cb.value));
+    dlog('DEBUG', `updateSelectedSupplierCount -> count=${ids.length}`, ids);
+    const el = document.getElementById('selected-suppliers-count');
+    if (el) el.innerText = `${ids.length} selected`;
+}
+
+function showFeedback(message, isError = false) {
+    const box = document.getElementById('assign-suppliers-feedback');
+    box.textContent = message;
+    box.classList.remove('hidden', 'bg-emerald-500/10', 'text-emerald-300', 'border', 'border-emerald-500/30', 'bg-rose-500/10', 'text-rose-300', 'border-rose-500/30');
+    if (isError) {
+        box.classList.add('bg-rose-500/10', 'text-rose-300', 'border', 'border-rose-500/30');
+    } else {
+        box.classList.add('bg-emerald-500/10', 'text-emerald-300', 'border', 'border-emerald-500/30');
+    }
+}
+
+function hideFeedback() {
+    const box = document.getElementById('assign-suppliers-feedback');
+    if (box) {
+        box.classList.add('hidden');
+        box.textContent = '';
+    }
+}
+
+// Submit multiple selected suppliers to backend API
+document.getElementById('addSuppliersForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const wpId = parseInt(document.getElementById('modal_work_package_id').value, 10);
+    const boqDetails = document.getElementById('technical_boq_details').value.trim();
+    const notes = document.getElementById('allocation_notes').value.trim();
+    const selectedIds = Array.from(document.querySelectorAll('#modal-suppliers-checklist input[name="supplier_ids"]:checked'))
+        .map(cb => parseInt(cb.value, 10))
+        .filter(id => !Number.isNaN(id) && id > 0);
+
+    dlog('DEBUG', 'addSuppliersForm submit triggered', {
+        work_package_id: wpId,
+        supplier_ids: selectedIds,
+        supplier_id_fallback: selectedIds[0] || 0,
+        technical_boq_details: boqDetails,
+        allocation_notes: notes
+    });
+
+    if (!wpId || Number.isNaN(wpId)) {
+        dlog('WARN', 'Invalid work_package_id on submit', wpId);
+        showFeedback('Invalid work package ID.', true);
+        return;
+    }
+
+    if (!selectedIds.length) {
+        dlog('WARN', 'No suppliers selected before submit');
+        showFeedback('Please select at least one qualified SME supplier.', true);
+        return;
+    }
+
+    const submitBtn = document.getElementById('assignSuppliersSubmitBtn');
+    submitBtn.disabled = true;
+    submitBtn.innerText = 'Assigning...';
+    hideFeedback();
+
+    const payload = {
+        work_package_id: wpId,
+        supplier_id: selectedIds[0],
+        supplier_ids: selectedIds,
+        technical_boq_details: boqDetails,
+        allocation_notes: notes
+    };
+
+    try {
+        const url = `/admin/work-packages/${wpId}/add-suppliers`;
+        dlog('DEBUG', `Sending POST ${url}`, payload);
+
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        dlog('DEBUG', `POST ${url} response status=${res.status}`, result);
+
+        if (res.ok && result.success !== false) {
+            dlog('DEBUG', `Successfully assigned ${selectedIds.length} supplier(s) to wpId=${wpId}`);
+            closeModal('modal-add-suppliers');
+            this.reset();
+            updateSelectedSupplierCount();
+            fetchWorkPackages(1);
         } else {
-            selectEl.innerHTML = '<option value="">No qualified suppliers found meeting criteria</option>';
+            dlog('WARN', `Assignment rejected by server status=${res.status}`, result);
+            showFeedback(result.message || 'Could not assign selected suppliers.', true);
         }
     } catch (err) {
-        console.error('Failed to load matching suppliers:', err);
-        selectEl.innerHTML = '<option value="">Error loading suppliers</option>';
+        dlog('ERROR', 'Network error while assigning suppliers', err);
+        showFeedback('Network error while assigning suppliers.', true);
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerText = 'Assign Selected';
+    }
+});
+
+// Show Work Package Details in Modal
+async function viewDetails(wpId) {
+    dlog('DEBUG', `viewDetails -> wpId=${wpId}`);
+    document.getElementById('detail-wp-badge').innerText = `#${wpId}`;
+    const bodyEl = document.getElementById('wpDetailsBody');
+    bodyEl.innerHTML = `
+        <div class="py-10 text-center text-slate-400">
+            <i class="fa-solid fa-spinner fa-spin text-2xl text-blue-500 mb-2"></i>
+            <p>Loading work package details...</p>
+        </div>
+    `;
+    openModal('modal-wp-details');
+
+    try {
+        const url = `/admin/work-packages/${wpId}/details`;
+        dlog('DEBUG', `Fetching GET ${url}`);
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        dlog('DEBUG', `Received details for wpId=${wpId}`, data);
+
+        const wp = data.work_package || data;
+        const assigned = data.assigned_suppliers || wp.assigned_suppliers || [];
+
+        const title = wp.title || 'Work Package';
+        const status = wp.status || 'current';
+        const spec = wp.description || wp.redacted_spec || 'No specification notes.';
+        const budget = wp.budget_usd !== undefined ? `$${Number(wp.budget_usd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
+        const escrow = wp.escrow_status || '—';
+
+        const suppliersHtml = assigned.length
+            ? assigned.map(s => `
+                <div class="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-xl px-3.5 py-2.5">
+                    <div>
+                        <p class="font-bold text-white">${escapeHtml(s.company_name || 'SME Supplier')}</p>
+                        <p class="text-[11px] text-slate-400">${escapeHtml(s.city || '')}${s.state ? ', ' + escapeHtml(s.state) : ''}${s.technical_boq_details ? ' • BOQ: ' + escapeHtml(s.technical_boq_details) : ''}${s.allocation_notes ? ' • ' + escapeHtml(s.allocation_notes) : ''}</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        ${escapeHtml(s.assignment_status || 'Assigned')}
+                    </span>
+                </div>
+            `).join('')
+            : '<p class="text-slate-500 italic">No SME suppliers assigned to this work package yet.</p>';
+
+        bodyEl.innerHTML = `
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+                    <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Status</span>
+                    <p class="text-sm font-bold text-white mt-0.5 uppercase">${escapeHtml(status)}</p>
+                </div>
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+                    <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Budget</span>
+                    <p class="text-sm font-mono font-bold text-emerald-400 mt-0.5">${escapeHtml(budget)}</p>
+                </div>
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+                    <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Escrow</span>
+                    <p class="text-sm font-bold text-blue-400 mt-0.5">${escapeHtml(escrow)}</p>
+                </div>
+            </div>
+
+            <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-4 space-y-1">
+                <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Title & Specifications</span>
+                <h4 class="text-sm font-extrabold text-white">${escapeHtml(title)}</h4>
+                <p class="text-xs text-slate-300 leading-relaxed whitespace-pre-line">${escapeHtml(spec)}</p>
+            </div>
+
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Assigned SME Suppliers (${assigned.length})</span>
+                    <button type="button" onclick="closeModal('modal-wp-details'); openAddSuppliersModal(${wpId});" class="text-emerald-400 hover:text-emerald-300 font-bold text-[11px]">
+                        + Add More Suppliers
+                    </button>
+                </div>
+                <div class="space-y-2">${suppliersHtml}</div>
+            </div>
+        `;
+    } catch (err) {
+        dlog('ERROR', `Failed to fetch work package details for wpId=${wpId}`, err);
+        const fallback = cachedPackagesById[wpId];
+        if (fallback) {
+            bodyEl.innerHTML = `
+                <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-4 space-y-1">
+                    <span class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Cached Summary</span>
+                    <h4 class="text-sm font-extrabold text-white">${escapeHtml(fallback.title || fallback.Title || '')}</h4>
+                    <p class="text-xs text-slate-300">${escapeHtml(fallback.description || fallback.redacted_spec || '')}</p>
+                </div>
+            `;
+        } else {
+            bodyEl.innerHTML = '<p class="text-rose-400 text-center py-6">Could not load work package details.</p>';
+        }
     }
 }
 
 function openModal(id) {
+    dlog('DEBUG', `openModal -> #${id}`);
     const el = document.getElementById(id);
     if (el) { el.classList.remove('hidden'); el.classList.add('flex'); }
 }
 
 function closeModal(id) {
+    dlog('DEBUG', `closeModal -> #${id}`);
     const el = document.getElementById(id);
     if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
 }
 
-// Action handlers
 function dispatchWorkPackage(wpId) {
+    dlog('DEBUG', `dispatchWorkPackage -> redirecting to /admin/work/packages/${wpId}`);
     window.location.href = `/admin/work/packages/${wpId}`;
 }
 
-function viewDetails(wpId) {
-    window.location.href = `/admin/work-packages/${wpId}`;
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
 }
 
-// Initial load on page load
 document.addEventListener('DOMContentLoaded', () => {
+    dlog('DEBUG', 'DOMContentLoaded -> initial fetchWorkPackages(1)');
     fetchWorkPackages(1);
 });
 </script>
