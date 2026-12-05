@@ -14,10 +14,10 @@ package models
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"go-mvc-app/constants"
 	"go-mvc-app/database"
-	"go-mvc-app/utility"
 
 	"log"
 	"strconv"
@@ -901,80 +901,107 @@ func GetMatchingSuppliers(category string) ([]MatchingSupplier, error) {
 */
 func AssignSupplierToWorkPackage(payload AssignSupplierPayload) (int64, error) {
 	start := time.Now()
-	log.Printf("[DEBUG] [AssignSupplierToWorkPackage] Starting assignment: wp_id=%d supplier_id=%d boq=%q notes=%q",
-		payload.WorkPackageID, payload.SupplierID, payload.AllocationNotes)
 
-	var exists int
-	err := database.DB.QueryRow(
-		`SELECT COUNT(1) FROM work_package_suppliers WHERE work_package_id = ? AND supplier_id = ?`,
-		payload.WorkPackageID, payload.SupplierID,
-	).Scan(&exists)
+	ids := payload.SupplierIDs
+	if len(ids) == 0 && payload.SupplierID > 0 {
+		ids = []int{payload.SupplierID}
+	}
+
+	// Deduplicate supplier IDs while preserving order
+	seen := make(map[int]struct{}, len(ids))
+	uniqueIDs := make([]int, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			uniqueIDs = append(uniqueIDs, id)
+		}
+	}
+
+	if len(uniqueIDs) == 0 {
+		return 0, errors.New("at least one valid supplier_id is required")
+	}
+
+	tx, err := database.DB.Begin()
 	if err != nil {
-		log.Printf("[ERROR] [AssignSupplierToWorkPackage] Duplicate check failed for wp_id=%d supplier_id=%d: %v (elapsed=%v)",
-			payload.WorkPackageID, payload.SupplierID, err, time.Since(start))
+		log.Printf("[ERROR] [AssignSupplierToWorkPackage] Failed to begin tx: %v", err)
 		return 0, err
 	}
-
-	log.Printf("[DEBUG] [AssignSupplierToWorkPackage] Duplicate check result for wp_id=%d su pplier_id=%d: exists=%d",
-		payload.WorkPackageID, payload.SupplierID, exists)
-
-	if exists > 0 {
-		log.Printf("[WARN] [AssignSupplierToWorkPackage] Supplier already assigned: wp_id=%d supplier_id=%d (elapsed=%v)",
-			payload.WorkPackageID, payload.SupplierID, time.Since(start))
-		return 0, utility.ErrSupplierAlreadyAssigned
-	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
 
 	now := time.Now().UTC().Format(time.RFC3339)
-	status := "Assigned"
+	status := strings.TrimSpace(payload.AssignmentStatus)
+	if status == "" {
+		status = "Assigned"
+	}
 
-	log.Printf("[DEBUG] [AssignSupplierToWorkPackage] Inserting into work_package_suppliers: wp_id=%d supplier_id=%d status=%q assigned_at=%s",
-		payload.WorkPackageID, payload.SupplierID, status, now)
+	var firstOrLastID int64
+	updatedCount := 0
 
-	res, err := database.DB.Exec(`
-		INSERT INTO work_package_suppliers
-			(work_package_id, supplier_id, assignment_status, allocation_notes, assigned_at)
-		VALUES (?, ?, ?, ?, ?)
-	`, payload.WorkPackageID, payload.SupplierID, status, payload.AllocationNotes, now)
-	if err != nil {
-		log.Printf("[ERROR] [AssignSupplierToWorkPackage] Insert failed into work_package_suppliers for wp_id=%d supplier_id=%d: %v (elapsed=%v)",
-			payload.WorkPackageID, payload.SupplierID, err, time.Since(start))
+	for _, supID := range uniqueIDs {
+		var existingID int64
+		err = tx.QueryRow(
+			`SELECT id FROM work_package_suppliers WHERE work_package_id = ? AND supplier_id = ?`,
+			payload.WorkPackageID, supID,
+		).Scan(&existingID)
+
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("[ERROR] [AssignSupplierToWorkPackage] Lookup failed wp_id=%d supplier_id=%d: %v",
+				payload.WorkPackageID, supID, err)
+			return 0, err
+		}
+
+		if errors.Is(err, sql.ErrNoRows) {
+			res, execErr := tx.Exec(`
+				INSERT INTO work_package_suppliers
+					(work_package_id, supplier_id, assignment_status, assigned_at)
+				VALUES (?, ?, ?, ?)
+			`, payload.WorkPackageID, supID, status, now)
+			if execErr != nil {
+				err = execErr
+				log.Printf("[ERROR] [AssignSupplierToWorkPackage] Insert failed wp_id=%d supplier_id=%d: %v (elapsed=%v)",
+					payload.WorkPackageID, supID, err, time.Since(start))
+				return 0, err
+			}
+
+			lastID, lastErr := res.LastInsertId()
+			if lastErr == nil && firstOrLastID == 0 {
+				firstOrLastID = lastID
+			}
+		} else {
+			_, execErr := tx.Exec(`
+				UPDATE work_package_suppliers
+				SET assignment_status = ?
+				WHERE id = ?
+			`, status, existingID)
+			if execErr != nil {
+				err = execErr
+				log.Printf("[ERROR] [AssignSupplierToWorkPackage] Update failed id=%d wp_id=%d supplier_id=%d: %v",
+					existingID, payload.WorkPackageID, supID, err)
+				return 0, err
+			}
+			if firstOrLastID == 0 {
+				firstOrLastID = existingID
+			}
+			updatedCount++
+		}
+	}
+
+	if err = tx.Commit(); err != nil {
+		log.Printf("[ERROR] [AssignSupplierToWorkPackage] Commit failed: %v", err)
 		return 0, err
 	}
 
-	assignmentID, err := res.LastInsertId()
-	if err != nil {
-		log.Printf("[WARN] [AssignSupplierToWorkPackage] Failed to retrieve LastInsertId for wp_id=%d supplier_id=%d: %v",
-			payload.WorkPackageID, payload.SupplierID, err)
-	}
+	log.Printf("[SUCCESS] [AssignSupplierToWorkPackage] wp_id=%d processed=%d updated=%d (elapsed=%v)",
+		payload.WorkPackageID, len(uniqueIDs), updatedCount, time.Since(start))
 
-	// Build history description including BOQ & allocation notes when present
-	historyDesc := fmt.Sprintf("Assigned SME supplier #%d to work package #%d (status: %s, date: %s)",
-		payload.SupplierID, payload.WorkPackageID, status, now)
-	// if strings.TrimSpace(payload.TechnicalBOQDetails) != "" {
-	// 	historyDesc += fmt.Sprintf(" | BOQ: %s", strings.TrimSpace(payload.TechnicalBOQDetails))
-	// }
-	if strings.TrimSpace(payload.AllocationNotes) != "" {
-		historyDesc += fmt.Sprintf(" | Notes: %s", strings.TrimSpace(payload.AllocationNotes))
-	}
-
-	log.Printf("[DEBUG] [AssignSupplierToWorkPackage] Recording history entry: wp_id=%d supplier_id=%d date=%s desc=%q",
-		payload.WorkPackageID, payload.SupplierID, now, historyDesc)
-
-	_, histErr := database.DB.Exec(`
-		INSERT INTO work_package_supplier_history
-			(work_package_id, supplier_id, action_status, description, created_at)
-		VALUES (?, ?, ?, ?, ?)
-	`, payload.WorkPackageID, payload.SupplierID, status, historyDesc, now)
-	if histErr != nil {
-		log.Printf("[ERROR] [AssignSupplierToWorkPackage] Failed to insert history record for wp_id=%d supplier_id=%d: %v",
-			payload.WorkPackageID, payload.SupplierID, histErr)
-		return assignmentID, histErr
-	}
-
-	log.Printf("[SUCCESS] [AssignSupplierToWorkPackage] Completed assignment: assignment_id=%d wp_id=%d supplier_id=%d date=%s (elapsed=%v)",
-		assignmentID, payload.WorkPackageID, payload.SupplierID, now, time.Since(start))
-
-	return assignmentID, nil
+	return firstOrLastID, nil
 }
 
 func GetAllSuppliersByVerification(status string, limit int, offset int) ([]Supplier, int, error) {

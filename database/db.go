@@ -199,15 +199,15 @@ func InitTables() {
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );`,
 
-		// 9b. Junction Table for Many-to-Many Work Package <-> Suppliers
+		//9b. Junction Table for Many-to-Many Work Package <-> Suppliers
 		`CREATE TABLE IF NOT EXISTS work_package_suppliers (
-    work_package_id INTEGER REFERENCES work_packages(id) ON DELETE CASCADE,
-    supplier_id INTEGER REFERENCES suppliers(id) ON DELETE CASCADE,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    work_package_id INTEGER NOT NULL REFERENCES work_packages(id) ON DELETE CASCADE,
+    supplier_id INTEGER NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
     assignment_status TEXT DEFAULT 'Invited', -- e.g., Invited, Bidding, Awarded, Declined
     assigned_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (work_package_id, supplier_id)
+    UNIQUE(work_package_id, supplier_id)
 );`,
-
 		// 10. Project Progress Tracking
 		`CREATE TABLE IF NOT EXISTS project_progress (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

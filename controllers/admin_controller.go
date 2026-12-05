@@ -1547,7 +1547,7 @@ func AddWorkPackageSuppliers(c *gin.Context) {
 			return
 		}
 		payload.SupplierID = supID
-		payload.AllocationNotes = strings.TrimSpace(r.FormValue("allocation_notes"))
+
 	}
 
 	if payload.WorkPackageID == 0 && wpIDStr != "" {
@@ -1573,7 +1573,7 @@ func AddWorkPackageSuppliers(c *gin.Context) {
 	}
 
 	log.Printf("[DEBUG] [AddWorkPackageSuppliers] Calling models.AssignSupplierToWorkPackage: wp_id=%d supplier_id=%d notes=%q",
-		payload.WorkPackageID, payload.SupplierID, payload.AllocationNotes)
+		payload.WorkPackageID, payload.SupplierID)
 
 	id, err := models.AssignSupplierToWorkPackage(payload)
 	if err != nil {

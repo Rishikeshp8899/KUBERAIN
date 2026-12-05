@@ -378,7 +378,8 @@ type MatchingSupplier struct {
 }
 
 type AssignSupplierPayload struct {
-	WorkPackageID   int    `json:"work_package_id"`
-	SupplierID      int    `json:"supplier_id"`
-	AllocationNotes string `json:"allocation_notes"`
+	WorkPackageID    int    `json:"work_package_id"`
+	SupplierID       int    `json:"supplier_id"`
+	SupplierIDs      []int  `json:"supplier_ids"`
+	AssignmentStatus string `json:"assignment_status"`
 }
