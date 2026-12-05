@@ -1,0 +1,48 @@
+# Binaries and Go build/test artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+go-mvc-app
+/bin/
+/dist/
+/vendor/
+
+# Delve debugger binary
+__debug_bin*
+
+# SQLite databases, WAL, and journal files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.journal
+
+# Environment variables and local secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs and runtime data
+*.log
+/logs/
+/tmp/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# macOS and Linux OS files
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
