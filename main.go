@@ -101,6 +101,10 @@ func main() {
 
 	protectedAdmin.POST("/suppliers/status/:id/:status", controllers.HandleUpdateSupplierStatus)
 
+	protectedAdmin.GET("/suppliers/status/:id/:status", controllers.HandleUpdateSupplierStatus)
+
+	protectedAdmin.POST("/sme/onboarding-status", controllers.AdminUpdateSMEStatusPostHandler)
+
 	// --- WORK PACKAGES ---
 
 	// Handles work packages filtered by status and pagination

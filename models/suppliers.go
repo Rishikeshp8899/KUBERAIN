@@ -15,8 +15,10 @@ package models
 import (
 	"database/sql"
 	"fmt"
+	"go-mvc-app/constants"
 	"go-mvc-app/database"
 	"go-mvc-app/utility"
+
 	"log"
 	"strconv"
 	"strings"
@@ -973,4 +975,53 @@ func AssignSupplierToWorkPackage(payload AssignSupplierPayload) (int64, error) {
 		assignmentID, payload.WorkPackageID, payload.SupplierID, now, time.Since(start))
 
 	return assignmentID, nil
+}
+
+func GetAllSuppliersByVerification(status string, limit int, offset int) ([]Supplier, int, error) {
+	var suppliers []Supplier
+	var totalCount int
+	var (
+		rows *sql.Rows
+		err  error
+	)
+
+	if status == "3" {
+		err = database.DB.QueryRow(constants.CountAllSuppliers).Scan(&totalCount)
+		if err != nil {
+			log.Printf("[ERROR] [GetAllSuppliersByVerification] Count query failed: %v", err)
+			return suppliers, 0, err
+		}
+		rows, err = database.DB.Query(constants.GetAllSuppliers, limit, offset)
+	} else {
+		err = database.DB.QueryRow(constants.CountSuppliersByVerification, status).Scan(&totalCount)
+		if err != nil {
+			log.Printf("[ERROR] [GetAllSuppliersByVerification] Filtered count query failed: %v", err)
+			return suppliers, 0, err
+		}
+		rows, err = database.DB.Query(constants.GetAllSuppliersByVerification, status, limit, offset)
+	}
+	if err != nil {
+		log.Printf("[ERROR] [GetAllSuppliersByVerification] Query execution failed: %v", err)
+		return suppliers, totalCount, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var sup Supplier
+		if err := rows.Scan(
+			&sup.ID, &sup.CompanyName, &sup.City, &sup.State, &sup.ContactEmail, &sup.Phone,
+			&sup.GSTNumber, &sup.MSMERegNumber, &sup.IsVerified, &sup.ISOStandard, &sup.PlantAreaSqFt,
+			&sup.WorkerCount, &sup.Rating, &sup.CapabilitiesSummary, &sup.NDASigned, &sup.CreatedAt,
+		); err != nil {
+			log.Printf("[WARN] [GetAllSuppliersByVerification] Row scan error: %v", err)
+			continue
+		}
+		suppliers = append(suppliers, sup)
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[ERROR] [GetAllSuppliersByVerification] Rows iteration error: %v", err)
+		return suppliers, totalCount, err
+	}
+
+	return suppliers, totalCount, nil
 }

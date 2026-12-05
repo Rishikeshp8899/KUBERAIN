@@ -510,3 +510,23 @@ SELECT
         ORDER BY qi.inspected_at DESC
     `
 )
+
+const (
+	authenticateAdminQuery = `
+	SELECT id, email, password_hash, COALESCE(role, 'admin')
+	FROM admin_users
+	WHERE email = ?
+`
+)
+
+const (
+	GetAllSuppliersByVerification = `SELECT id, company_name, city, state, contact_email, phone, gst_number, msme_reg_number,
+              is_verified, iso_standard, plant_area_sq_ft, worker_count, rating, capabilities_summary, nda_signed, created_at
+              FROM suppliers WHERE is_verified = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`
+
+	GetAllSuppliers = `SELECT id, company_name, city, state, contact_email, phone, gst_number, msme_reg_number,
+              is_verified, iso_standard, plant_area_sq_ft, worker_count, rating, capabilities_summary, nda_signed, created_at
+              FROM suppliers ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`
+	CountSuppliersByVerification = `SELECT COUNT(*) FROM suppliers WHERE is_verified = ?`
+	CountAllSuppliers            = `SELECT COUNT(*) FROM suppliers`
+)

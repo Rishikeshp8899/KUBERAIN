@@ -138,6 +138,51 @@ func AdminUpdateSMEStatusHandler(c *gin.Context) {
 	c.Redirect(http.StatusSeeOther, "/admin/rfqs")
 }
 
+// AdminUpdateSMEStatusPostHandler handles POST /admin/rfqs/update-sme-status
+func AdminUpdateSMEStatusPostHandler(c *gin.Context) {
+	isVerifiedStr := c.PostForm("is_verified")
+
+	pageStr := c.DefaultQuery("page", c.PostForm("page"))
+	limitStr := c.DefaultQuery("limit", c.PostForm("limit"))
+
+	page, err := strconv.Atoi(pageStr)
+	if err != nil || page < 1 {
+		page = 1
+	}
+
+	limit, err := strconv.Atoi(limitStr)
+	if err != nil || limit < 1 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	offset := (page - 1) * limit
+
+	suppliers, totalCount, err := models.GetAllSuppliersByVerification(isVerifiedStr, limit, offset)
+	if err != nil {
+		log.Printf("[ERROR] Failed to fetch suppliers after update: %v", err)
+		c.Redirect(http.StatusSeeOther, "/admin/rfqs")
+		return
+	}
+
+	totalPages := (totalCount + limit - 1) / limit
+	if totalPages < 1 && totalCount == 0 {
+		totalPages = 0
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"suppliers": suppliers,
+		"pagination": gin.H{
+			"page":        page,
+			"limit":       limit,
+			"total_count": totalCount,
+			"total_pages": totalPages,
+		},
+	})
+}
+
 // AdminPaymentsHandler handles GET /admin/payments
 func AdminPaymentsHandler(c *gin.Context) {
 	adminEmail := config.GetAdminEmail(c.Request)

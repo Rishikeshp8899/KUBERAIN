@@ -41,7 +41,6 @@
 
         <!-- SUPPLIER CARDS GRID (Dynamically Populated) -->
         <div id="supplier-cards-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <!-- Rendered via JavaScript / Initial Go Server payload -->
             {{range .Suppliers}}
             <div class="bg-industrial-900 p-5 rounded-2xl border border-slate-800 space-y-3.5 shadow-xl flex flex-col justify-between">
                 <div class="space-y-3">
@@ -89,20 +88,20 @@
 
         <!-- PAGINATION CONTROLS -->
         <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-800">
-            <div class="flex items-center gap-2 text-xs text-slate-400 font-mono">
-                <i class="fa-solid fa-list-ol text-blue-500"></i> Showing 10 suppliers per page
+            <div id="pagination-summary" class="flex items-center gap-2 text-xs text-slate-400 font-mono">
+                <i class="fa-solid fa-list-ol text-blue-500"></i> Showing up to <span id="page-limit-indicator">20</span> suppliers per page • Total: <span id="total-count-indicator" class="text-white">-</span>
             </div>
 
             <div class="flex items-center space-x-2">
-                <button type="button" onclick="changePage(-1)" class="bg-industrial-900 hover:bg-industrial-800 text-slate-300 px-4 py-2 rounded-xl text-xs font-bold border border-slate-800 transition-all flex items-center gap-1.5 cursor-pointer">
+                <button type="button" id="prev-page-btn" onclick="changePage(-1)" class="bg-industrial-900 hover:bg-industrial-800 disabled:opacity-40 disabled:pointer-events-none text-slate-300 px-4 py-2 rounded-xl text-xs font-bold border border-slate-800 transition-all flex items-center gap-1.5 cursor-pointer">
                     <i class="fa-solid fa-chevron-left text-[10px]"></i> Previous
                 </button>
-                
+
                 <span class="text-xs font-mono text-slate-400 px-4">
-                    Page <strong id="current-page-indicator" class="text-white">1</strong>
+                    Page <strong id="current-page-indicator" class="text-white">1</strong> of <strong id="total-pages-indicator" class="text-white">1</strong>
                 </span>
 
-                <button type="button" onclick="changePage(1)" class="bg-industrial-900 hover:bg-industrial-800 text-slate-300 px-4 py-2 rounded-xl text-xs font-bold border border-slate-800 transition-all flex items-center gap-1.5 cursor-pointer">
+                <button type="button" id="next-page-btn" onclick="changePage(1)" class="bg-industrial-900 hover:bg-industrial-800 disabled:opacity-40 disabled:pointer-events-none text-slate-300 px-4 py-2 rounded-xl text-xs font-bold border border-slate-800 transition-all flex items-center gap-1.5 cursor-pointer">
                     Next <i class="fa-solid fa-chevron-right text-[10px]"></i>
                 </button>
             </div>
@@ -112,32 +111,86 @@
 
     <!-- JAVASCRIPT STATE, FILTER & PAGINATION HANDLERS -->
     <script>
-        var page_number = 1;
-        var current_filter = 'all';
-        var search_query = '';
-        var searchTimer = null;
+        let page_number = 1;
+        let page_limit = 20;
+        let total_pages = 1;
+        let current_filter = 'all';
+        let search_query = '';
+        let searchTimer = null;
+
+        function mapFilterToIsVerified(filterType) {
+            if (filterType === 'approved') return '1';
+            if (filterType === 'pending') return '0';
+            return '3'; // 'all'
+        }
+
+        function updatePaginationUI(pagination) {
+            const page = pagination?.page ?? page_number;
+            const limit = pagination?.limit ?? page_limit;
+            const totalCount = pagination?.total_count ?? 0;
+            const totalPages = pagination?.total_pages ?? 1;
+
+            page_number = page;
+            page_limit = limit;
+            total_pages = Math.max(1, totalPages);
+
+            document.getElementById('current-page-indicator').innerText = page;
+            document.getElementById('total-pages-indicator').innerText = totalPages;
+            document.getElementById('page-limit-indicator').innerText = limit;
+            document.getElementById('total-count-indicator').innerText = totalCount;
+
+            const prevBtn = document.getElementById('prev-page-btn');
+            const nextBtn = document.getElementById('next-page-btn');
+            if (prevBtn) prevBtn.disabled = page <= 1;
+            if (nextBtn) nextBtn.disabled = totalPages === 0 || page >= totalPages;
+        }
+
+        function filterSuppliersBySearch(suppliers, query) {
+            const q = (query || '').trim().toLowerCase();
+            if (!q) return suppliers || [];
+            return (suppliers || []).filter(s =>
+                (s.company_name || '').toLowerCase().includes(q) ||
+                (s.city || '').toLowerCase().includes(q) ||
+                (s.state || '').toLowerCase().includes(q) ||
+                (s.gst_number || '').toLowerCase().includes(q) ||
+                (s.msme_reg_number || '').toLowerCase().includes(q) ||
+                (s.capabilities_summary || '').toLowerCase().includes(q)
+            );
+        }
 
         async function fetchSuppliers() {
             try {
-                url = '/admin/sme/onboarding-status'
-                console.log('url:'+url+': page:'+page_number+': current_filter'+current_filter+': search_query'+search_query)
-                
+                const params = new URLSearchParams({
+                    page: String(page_number),
+                    limit: String(page_limit)
+                });
+                const url = `/admin/sme/onboarding-status?${params.toString()}`;
+
+                const formBody = new URLSearchParams({
+                    is_verified: mapFilterToIsVerified(current_filter),
+                    page: String(page_number),
+                    limit: String(page_limit),
+                    search: search_query
+                });
+
                 const response = await fetch(url, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        page: page_number, 
-                        filter: current_filter, 
-                        search: search_query 
-                    })
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Accept': 'application/json'
+                    },
+                    body: formBody.toString()
                 });
-                const result = await response.json();
-                console.log("Fetched suppliers:", result); 
-                if (response.ok && result.success) {
-                    page_number = result.page;
-                    document.getElementById('current-page-indicator').innerText = page_number;
-                    renderSuppliers(result.suppliers);
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
                 }
+
+                const result = await response.json();
+                updatePaginationUI(result.pagination);
+
+                const filtered = filterSuppliersBySearch(result.suppliers, search_query);
+                renderSuppliers(filtered);
             } catch (error) {
                 console.error("Failed to load suppliers:", error);
             }
@@ -146,7 +199,7 @@
         function setFilter(filterType) {
             current_filter = filterType;
             page_number = 1;
-            
+
             ['all', 'approved', 'pending'].forEach(f => {
                 const btn = document.getElementById(`tab-${f}`);
                 if (btn) {
@@ -172,9 +225,9 @@
         }
 
         function changePage(direction) {
-            let newPage = page_number + direction;
-            if (newPage < 1) newPage = 1;
-            page_number = newPage;
+            const nextPage = page_number + direction;
+            if (nextPage < 1 || nextPage > total_pages) return;
+            page_number = nextPage;
             fetchSuppliers();
         }
 
@@ -190,7 +243,7 @@
                     </div>`;
                 return;
             }
-            console.log("Rendering suppliers:", suppliers);
+
             container.innerHTML = suppliers.map(s => {
                 const nextStatus = s.is_verified ? 'pending' : 'approved';
                 return `
@@ -198,10 +251,10 @@
                     <div class="space-y-3">
                         <div class="flex justify-between items-start">
                             <div>
-                                <h3 class="font-bold text-white text-sm">${s.company_name}</h3>
-                                <p class="text-xs text-slate-400 mt-0.5">${s.city}, ${s.state} • GST: <span class="font-mono text-slate-300">${s.gst_number || 'N/A'}</span></p>
+                                <h3 class="font-bold text-white text-sm">${s.company_name || 'Unnamed SME'}</h3>
+                                <p class="text-xs text-slate-400 mt-0.5">${s.city || 'N/A'}, ${s.state || 'N/A'} • GST: <span class="font-mono text-slate-300">${s.gst_number || 'N/A'}</span></p>
                             </div>
-                            ${s.is_verified 
+                            ${s.is_verified
                                 ? '<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold uppercase px-2.5 py-1 rounded-full">Verified</span>'
                                 : '<span class="bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px] font-bold uppercase px-2.5 py-1 rounded-full">Pending KYC</span>'
                             }
@@ -237,22 +290,20 @@
             }
 
             try {
-                url = `/admin/suppliers/status/${encodeURIComponent(smeId)}/${encodeURIComponent(newStatus)}`
-                console.log(url)
+                const url = `/admin/suppliers/status/${encodeURIComponent(smeId)}/${encodeURIComponent(newStatus)}`;
                 const response = await fetch(url, {
-                    method: 'Get',
+                    method: 'GET',
                     headers: {
                         'Accept': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     }
                 });
 
-                console.log(response.ok)
                 if (!response.ok) {
                     const errText = await response.text();
                     throw new Error(errText || `HTTP ${response.status}`);
                 }
-                    await fetchSuppliers();
+                await fetchSuppliers();
             } catch (error) {
                 console.error("Status update error:", error);
                 alert("Failed to update supplier status: " + error.message);
@@ -262,5 +313,10 @@
                 }
             }
         }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const prevBtn = document.getElementById('prev-page-btn');
+            if (prevBtn) prevBtn.disabled = page_number <= 1;
+        });
     </script>
 {{end}}
