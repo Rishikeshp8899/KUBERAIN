@@ -14,6 +14,7 @@ package models
 
 import (
 	"fmt"
+	"go-mvc-app/constants"
 	"go-mvc-app/database"
 	"log"
 )
@@ -258,6 +259,8 @@ func GetFilteredWorkPackages(statusFilter string, search string, page int, pageS
 		whereClause += " AND wp.status NOT IN ('Delivered', 'Completed', 'Closed')"
 	} else if statusFilter == "completed" {
 		whereClause += " AND wp.status IN ('Delivered', 'Completed', 'Closed')"
+	} else {
+		whereClause += " AND wp.status IN ('current')"
 	}
 
 	// Search filter across task name (wp.title) and SME name (s.company_name)
@@ -270,7 +273,8 @@ func GetFilteredWorkPackages(statusFilter string, search string, page int, pageS
 	log.Printf("[DEBUG] [GetFilteredWorkPackages] Input params -> statusFilter: %q, search: %q, page: %d, pageSize: %d", statusFilter, search, page, pageSize)
 
 	// 1. Count Total Rows
-	countQuery := `SELECT COUNT(*) FROM work_packages wp LEFT JOIN suppliers s ON wp.supplier_id = s.id ` + whereClause
+	countQuery := constants.QueryGetFilteredWorkPackagesCountBase + whereClause
+
 	log.Printf("[DEBUG] [GetFilteredWorkPackages] Count Query: %s | Args: %v", countQuery, args)
 
 	var totalRows int
@@ -287,11 +291,7 @@ func GetFilteredWorkPackages(statusFilter string, search string, page int, pageS
 	log.Printf("[DEBUG] [GetFilteredWorkPackages] Count result -> totalRows: %d, totalPages: %d", totalRows, totalPages)
 
 	// 2. Fetch Paginated Records
-	dataQuery := `SELECT wp.id, wp.rfq_id, wp.supplier_id, COALESCE(s.company_name, 'Unassigned SME'), 
-                  wp.title, wp.redacted_spec, wp.redacted_drawing_path, wp.budget_usd, 
-                  wp.target_date, wp.escrow_status, wp.status, wp.created_at 
-                  FROM work_packages wp 
-                  LEFT JOIN suppliers s ON wp.supplier_id = s.id ` + whereClause + ` 
+	dataQuery := constants.QueryGetFilteredWorkPackagesDataPrefix + whereClause + ` 
                   ORDER BY wp.created_at DESC LIMIT ? OFFSET ?`
 
 	// Create a separate slice for data query arguments so we don't mutate `args` permanently

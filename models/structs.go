@@ -383,3 +383,29 @@ type AssignSupplierPayload struct {
 	SupplierIDs      []int  `json:"supplier_ids"`
 	AssignmentStatus string `json:"assignment_status"`
 }
+
+type AuditWorkPackageOption struct {
+	ID    int    `json:"id"`
+	Title string `json:"title"`
+}
+
+type AuditSupplierOption struct {
+	ID          int    `json:"id"`
+	CompanyName string `json:"company_name"`
+	City        string `json:"city"`
+	State       string `json:"state"`
+}
+
+type CreateQualityAuditInput struct {
+	WorkPackageID    int
+	SupplierID       int
+	InspectionType   string
+	AuditStatus      string // "Done" or "Pending"
+	InspectionDate   string // "YYYY-MM-DD"
+	Passed           bool
+	InspectorName    string
+	Comments         string
+	MeasuredValues   string
+	ToleranceAllowed string
+	ReportFilePath   string
+}

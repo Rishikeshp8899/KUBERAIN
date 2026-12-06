@@ -204,7 +204,7 @@ func InitTables() {
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     work_package_id INTEGER NOT NULL REFERENCES work_packages(id) ON DELETE CASCADE,
     supplier_id INTEGER NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
-    assignment_status TEXT DEFAULT 'Invited', -- e.g., Invited, Bidding, Awarded, Declined
+    assignment_status TEXT 
     assigned_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(work_package_id, supplier_id)
 );`,
@@ -235,18 +235,22 @@ func InitTables() {
 
 		// 12. Quality Inspection Checks
 		`CREATE TABLE IF NOT EXISTS quality_inspections (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-        work_package_id INTEGER NOT NULL,
-        supplier_id INTEGER NOT NULL,
-        inspection_type TEXT NOT NULL,
-		passed BOOLEAN NOT NULL DEFAULT 0,
-		comments TEXT,
-		measured_values TEXT,
-		tolerance_allowed TEXT,
-		report_file_path TEXT,
-		inspected_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-		FOREIGN KEY (work_package_id) REFERENCES work_packages(id) ON DELETE CASCADE,
-		FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE CASCADE);`,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    work_package_id INTEGER NOT NULL,
+    supplier_id INTEGER NOT NULL,
+    inspection_type TEXT NOT NULL,
+    audit_status TEXT NOT NULL DEFAULT 'Pending', -- 'Done' or 'Pending'
+    inspection_date TEXT NOT NULL,               -- 'YYYY-MM-DD'
+    passed BOOLEAN NOT NULL DEFAULT 0,
+    inspector_name TEXT,
+    comments TEXT,
+    measured_values TEXT,
+    tolerance_allowed TEXT,
+    report_file_path TEXT,
+    inspected_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (work_package_id) REFERENCES work_packages(id) ON DELETE CASCADE,
+    FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE CASCADE
+);`,
 
 		// 13. Payment Tracker
 		`CREATE TABLE IF NOT EXISTS payment_trackers (

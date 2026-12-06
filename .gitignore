@@ -45,4 +45,4 @@ __debug_bin*
 .DS_Store
 .DS_Store?
 ._*
-Thumbs.db
+app.db
